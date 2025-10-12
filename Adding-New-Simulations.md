@@ -23,6 +23,7 @@ Mandatory steps are marked by &#x1F4CC;.
    *  [External Potential](#external-potential)
    *  [Equation of State](#equation-of-state)
    *  [Feedback](#feedback)
+   *  [HDF5 Output](#hdf5-output)
 7. [Add Problem-specific Validators](#vii-add-problem-specific-validators)
 8. [Store Problem-specific Input Files](#viii-store-problem-specific-input-files)
 
@@ -156,24 +157,17 @@ problem source file.
     static char   var_str[MAX_STRING];
     ```
 
-2. Edit the function `SetParameter()` to load these parameters.
+2. Edit the function `LoadInputTestProb()` to load these parameters.
 
     ```C++
-       const char FileName[] = "Input__TestProb";
-       ReadPara_t *ReadPara  = new ReadPara_t;
-
     // add parameters in the following format:
-    // *************************************************************************************************
-    // ReadPara->Add( "KEY_IN_THE_FILE",   &VARIABLE,     DEFAULT,       MIN,            MAX          );
-    // *************************************************************************************************
-       ReadPara->Add( "var_bool",          &var_bool,     true,          Useless_bool,   Useless_bool );
-       ReadPara->Add( "var_double",        &var_double,   1.0,           Eps_double,     NoMax_double );
-       ReadPara->Add( "var_int",           &var_int,      2,             0,              5            );
-       ReadPara->Add( "var_str",            var_str,      Useless_str,   Useless_str,    Useless_str  );
-
-       ReadPara->Read( FileName );
-
-       delete ReadPara;
+    // ********************************************************************************************************
+    // LOAD_PARA( load_mode, "KEY_IN_THE_FILE",   &VARIABLE,     DEFAULT,       MIN,            MAX          );
+    // ********************************************************************************************************
+       LOAD_PARA( load_mode, "var_bool",          &var_bool,     true,          Useless_bool,   Useless_bool );
+       LOAD_PARA( load_mode, "var_double",        &var_double,   1.0,           Eps_double,     NoMax_double );
+       LOAD_PARA( load_mode, "var_int",           &var_int,      2,             0,              5            );
+       LOAD_PARA( load_mode, "var_str",            var_str,      Useless_str,   Useless_str,    Useless_str  );
     ```
 
 > [!CAUTION]
@@ -181,6 +175,13 @@ problem source file.
 >
 > Some handy constants (e.g., `Useless_bool`, `Eps_double`, `NoMin_int`, ...)
 are defined in `include/ReadPara.h`. See [[Adding Parameters | Adding-Parameters]] for details.
+
+> [!CAUTION]
+> There should be at least one variable to store. Otherwise, please store a global constant.
+> ```c++
+>    LOAD_PARA( load_mode, "TestProb_ID", &TESTPROB_ID, TESTPROB_ID, TESTPROB_ID, TESTPROB_ID );
+> ```
+> See `src/TestProblem/Hydro/CDM_LSS/Init_TestProb_Hydro_CDM_LSS.cpp` for an example.
 
 3. [Optional] Edit `SetParameter()` to make a note of the values adopted
 during the runtime.
@@ -243,7 +244,7 @@ and get the field index. For example,
     void AddNewField_NewProblem()
     {
        if ( NewFieldIdx == Idx_Undefined )
-          NewFieldIdx = AddField( "NewFieldLabel", NORMALIZE_YES, INTERP_FRAC_YES );
+          NewFieldIdx = AddField( "NewFieldLabel", FIXUP_FLUX_YES, FIXUP_REST_YES, FLOOR_YES, NORMALIZE_YES, INTERP_FRAC_YES );
     }
     ```
 
@@ -252,12 +253,23 @@ in the output files, and the field index `NewFieldIdx` can be used to
 access the field data (see the next step). The check `if ( NewFieldIdx == Idx_Undefined )`
 is just to avoid redundant assignments to the same field index variable.
 
-    The second parameter should be set to either `NORMALIZE_YES` or `NORMALIZE_NO`.
+    The second parameter should be set to either `FIXUP_FLUX_YES` or `FIXUP_FLUX_NO`.
+It controls whether the new field will be corrected by the fluxes across the coarse-fine boundaries
+when enabling [[ OPT__FIXUP_FLUX | Runtime-Parameters:-Hydro#OPT__FIXUP_FLUX ]].
+
+    The third parameter should be set to either `FIXUP_REST_YES` or `FIXUP_REST_NO`.
+It controls whether the new field will be corrected by the volume-weighted average of the fine-grid data
+when enabling [[ OPT__FIXUP_RESTRICT | Runtime-Parameters:-Hydro#OPT__FIXUP_RESTRICT ]].
+
+    The fourth parameter should be set to either `FLOOR_YES` or `FLOOR_NO`.
+It controls whether the new field will be floored to `TINY_NUMBER` to ensure positivity.
+
+    The fifth parameter should be set to either `NORMALIZE_YES` or `NORMALIZE_NO`.
 It controls whether the new field will be renormalized by the total gas density
 after every update when enabling
 [[ OPT__NORMALIZE_PASSIVE | Runtime-Parameters:-Hydro#OPT__NORMALIZE_PASSIVE ]].
 
-    The third parameter should be set to either `INTERP_FRAC_YES` or `INTERP_FRAC_NO`.
+    The sixth parameter should be set to either `INTERP_FRAC_YES` or `INTERP_FRAC_NO`.
 It controls whether the new field will be converted to mass fraction during interpolation
 when enabling
 [[ OPT__INT_FRAC_PASSIVE_LR | Runtime-Parameters:-Hydro#OPT__INT_FRAC_PASSIVE_LR ]].
@@ -617,6 +629,20 @@ Add a user-specified feedback. See [[FB_USER | Runtime-Parameters:-Feedback#FB_U
 * **Example:**
    * `src/TestProblem/Hydro/Plummer/FB_Plummer.cpp`
 
+### HDF5 Output
+* **Description:**
+Store user-specified variables in HDF5 snapshots.
+* **Prototype:**
+   * `void Output_HDF5_UserPara_NewProblem( HDF5_Output_t *HDF5_UserPara );`
+* **Function Pointer:**
+   * `Output_HDF5_UserPara_Ptr`
+* **Compilation Option:**
+[[SUPPORT_HDF5 | Installation: Simulation-Options#SUPPORT_HDF5]]
+* **Runtime Option:**
+None
+* **Example:**
+   * `Output/Output_DumData_Total_HDF5.cpp` --> `Output_HDF5_UserPara_Template()`
+
 
 ## VII. Add Problem-specific Validators
 
@@ -676,7 +702,6 @@ and other relevant files such as README and analysis scripts.
 3. Edit `README` to help conduct this test problem.
 
 4. Add analysis scripts (if any).
-
 
 <br>
 
